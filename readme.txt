@@ -4,7 +4,7 @@ Tags: booking, appointments, events, courses, stripe, paypal, woocommerce, zoom
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.17.0
+Stable tag: 2.18.0
 License: GPLv2 or later
 
 Booking system for services (appointments, group sessions), events and multi-session courses, with Stripe, PayPal, WooCommerce and pay-on-site payments.
