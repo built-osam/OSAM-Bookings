@@ -110,6 +110,10 @@
 			result: null,
 			outcome: ''
 		};
+		// A form set to one service, event or course opens its first step by itself.
+		// That must not pull the page down to the form: only follow the steps once the
+		// visitor has used the form, or came here for it (payment return, waiting list link).
+		this.follow = !!((cfg.result && cfg.result.token) || cfg.waitlist);
 		this.bind();
 		if (cfg.result && cfg.result.token) {
 			this.loadResult(cfg.result.token, cfg.result.outcome);
@@ -1389,6 +1393,9 @@
 
 	Booking.prototype.bind = function () {
 		var self = this;
+		['click', 'change', 'submit'].forEach(function (type) {
+			self.root.addEventListener(type, function () { self.follow = true; }, true);
+		});
 		this.root.addEventListener('click', function (e) {
 			var el = e.target.closest('[data-osb]');
 			if (!el || !self.root.contains(el) || el.disabled) { return; }
@@ -1477,7 +1484,7 @@
 		this.root.innerHTML = html;
 		this.root.classList.toggle('osb-is-busy', !!s.busy);
 
-		if (scroll) {
+		if (scroll && this.follow) {
 			var r = this.root.getBoundingClientRect();
 			if (r.top < 0 || r.top > window.innerHeight * 0.6) {
 				window.scrollTo({ top: window.pageYOffset + r.top - 80, behavior: 'smooth' });
