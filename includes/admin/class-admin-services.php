@@ -83,7 +83,7 @@ class OSB_Admin_Services {
 								<small><?php echo esc_html( $s->category ? $s->category : '' ); ?><?php echo $s->capacity > 1 ? esc_html( ( $s->category ? ' · ' : '' ) . sprintf( /* translators: %d places */ __( 'Group · %d places', 'osam-bookings' ), $s->capacity ) ) : ''; ?></small></span>
 							</div>
 						</td>
-						<td><?php echo esc_html( self::duration_label( (int) $s->duration ) ); ?></td>
+						<td><?php echo esc_html( OSB_Availability::is_whole_day( $s ) ? __( 'Whole day', 'osam-bookings' ) : self::duration_label( (int) $s->duration ) ); ?></td>
 						<td><?php echo $s->price > 0 ? esc_html( OSB_Settings::money( $s->price ) ) : '<span class="osb-pill osb-pill--neutral">' . esc_html__( 'Free', 'osam-bookings' ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></td>
 						<?php if ( ! $solo ) : ?>
 						<td>
@@ -148,6 +148,8 @@ class OSB_Admin_Services {
 				'duration'        => 60,
 				'price'           => '0.00',
 				'capacity'        => 1,
+				'whole_day'       => 0,
+				'max_per_booking' => 0,
 				'buffer_before'   => 0,
 				'buffer_after'    => 0,
 				'color'           => '#0273b0',
@@ -192,11 +194,14 @@ class OSB_Admin_Services {
 			<div class="osb-section">
 				<div class="osb-section__intro"><h2><?php esc_html_e( 'Time & price', 'osam-bookings' ); ?></h2><p><?php esc_html_e( 'Buffers block time either side for setup, cleaning or travel — customers don’t see them.', 'osam-bookings' ); ?></p></div>
 				<div class="osb-card">
+					<label class="osb-switch"><input type="checkbox" name="whole_day" value="1" <?php checked( ! empty( $s->whole_day ) ); ?> onchange="document.getElementById('osb_dur_field').hidden=this.checked"><span></span><?php esc_html_e( 'Whole day — customers pick a date, not a time', 'osam-bookings' ); ?></label>
+					<p class="osb-help"><?php esc_html_e( 'For collections, deliveries and drop-offs. The booking runs for the working hours of whoever provides it, and “Places” below is the limit for the day. It fills that person’s diary, so if they also take timed appointments, give this service its own staff member.', 'osam-bookings' ); ?></p>
 					<div class="osb-fieldgrid">
-						<div class="osb-field osb-field--third"><label for="osb_duration"><?php esc_html_e( 'Duration', 'osam-bookings' ); ?></label><div class="osb-affix"><input type="number" id="osb_duration" name="duration" min="5" step="5" value="<?php echo (int) $s->duration; ?>"><span><?php esc_html_e( 'min', 'osam-bookings' ); ?></span></div>
+						<div class="osb-field osb-field--third" id="osb_dur_field" <?php echo empty( $s->whole_day ) ? '' : 'hidden'; ?>><label for="osb_duration"><?php esc_html_e( 'Duration', 'osam-bookings' ); ?></label><div class="osb-affix"><input type="number" id="osb_duration" name="duration" min="5" step="5" value="<?php echo (int) $s->duration; ?>"><span><?php esc_html_e( 'min', 'osam-bookings' ); ?></span></div>
 							<div class="osb-quickpick" data-target="osb_duration"><button type="button" data-v="30">30m</button><button type="button" data-v="45">45m</button><button type="button" data-v="60">1h</button><button type="button" data-v="90">1½h</button><button type="button" data-v="120">2h</button></div></div>
 						<div class="osb-field osb-field--third"><label for="osb_price"><?php esc_html_e( 'Price', 'osam-bookings' ); ?></label><div class="osb-affix osb-affix--pre"><span><?php echo esc_html( trim( OSB_Settings::currencies()[ OSB_Settings::get( 'currency' ) ] ?? OSB_Settings::get( 'currency' ) ) ); ?></span><input type="number" id="osb_price" name="price" min="0" step="0.01" value="<?php echo esc_attr( $s->price ); ?>"></div><p class="osb-help"><?php esc_html_e( '0 = free, no payment step.', 'osam-bookings' ); ?></p></div>
-						<div class="osb-field osb-field--third"><label for="osb_capacity"><?php esc_html_e( 'Places per slot', 'osam-bookings' ); ?></label><input type="number" id="osb_capacity" name="capacity" min="1" value="<?php echo (int) $s->capacity; ?>"><p class="osb-help"><?php esc_html_e( '1 = one-to-one. More = group class.', 'osam-bookings' ); ?></p></div>
+						<div class="osb-field osb-field--third"><label for="osb_capacity"><?php esc_html_e( 'Places per slot (or per day)', 'osam-bookings' ); ?></label><input type="number" id="osb_capacity" name="capacity" min="1" value="<?php echo (int) $s->capacity; ?>"><p class="osb-help"><?php esc_html_e( '1 = one-to-one. More = group class.', 'osam-bookings' ); ?></p></div>
+						<div class="osb-field osb-field--third"><label for="osb_maxpb"><?php esc_html_e( 'Most places per booking', 'osam-bookings' ); ?></label><input type="number" id="osb_maxpb" name="max_per_booking" min="0" value="<?php echo isset( $s->max_per_booking ) ? (int) $s->max_per_booking : 0; ?>"><p class="osb-help"><?php esc_html_e( '0 = no limit. 1 = one place per customer, with no “Places” question.', 'osam-bookings' ); ?></p></div>
 						<div class="osb-field osb-field--third"><label for="osb_bb"><?php esc_html_e( 'Buffer before', 'osam-bookings' ); ?></label><div class="osb-affix"><input type="number" id="osb_bb" name="buffer_before" min="0" step="5" value="<?php echo (int) $s->buffer_before; ?>"><span><?php esc_html_e( 'min', 'osam-bookings' ); ?></span></div></div>
 						<div class="osb-field osb-field--third"><label for="osb_ba"><?php esc_html_e( 'Buffer after', 'osam-bookings' ); ?></label><div class="osb-affix"><input type="number" id="osb_ba" name="buffer_after" min="0" step="5" value="<?php echo (int) $s->buffer_after; ?>"><span><?php esc_html_e( 'min', 'osam-bookings' ); ?></span></div></div>
 					</div>
@@ -260,6 +265,8 @@ class OSB_Admin_Services {
 			'duration'        => max( 5, absint( isset( $post['duration'] ) ? $post['duration'] : 60 ) ),
 			'price'           => max( 0, (float) ( isset( $post['price'] ) ? $post['price'] : 0 ) ),
 			'capacity'        => max( 1, absint( isset( $post['capacity'] ) ? $post['capacity'] : 1 ) ),
+			'whole_day'       => empty( $post['whole_day'] ) ? 0 : 1,
+			'max_per_booking' => absint( isset( $post['max_per_booking'] ) ? $post['max_per_booking'] : 0 ),
 			'buffer_before'   => absint( isset( $post['buffer_before'] ) ? $post['buffer_before'] : 0 ),
 			'buffer_after'    => absint( isset( $post['buffer_after'] ) ? $post['buffer_after'] : 0 ),
 			'color'           => $col ? $col : '#0273b0',

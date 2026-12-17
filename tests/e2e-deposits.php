@@ -64,7 +64,7 @@ if ( ! did_action( 'osb_loaded' ) ) {
 	OSB_Plugin::instance();
 }
 OSB_Install::activate();
-ok( '2.17.0' === get_option( 'osb_db_version' ) && OSB_Deposits::ready(), 'database at 2.17.0 (deposit columns added)' );
+ok( OSB_DB_VERSION === get_option( 'osb_db_version' ) && OSB_Deposits::ready(), 'database at the current version (deposit columns added)' );
 
 /* ---------------------------------------------------------------- Sandbox: emails, HTTP, fake Stripe */
 $mails = array();

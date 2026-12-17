@@ -314,7 +314,7 @@ class OSB_Admin_Bookings {
 							<p><?php echo esc_html( $d['intake_name'] . ' · ' . sprintf( /* translators: %d sessions */ _n( '%d session', '%d sessions', $d['session_count'], 'osam-bookings' ), $d['session_count'] ) ); ?></p>
 							<p class="osb-muted"><?php /* translators: %s date */ echo esc_html( sprintf( __( 'Starts %s', 'osam-bookings' ), mysql2date( 'l', $b->start_at ) . ', ' . $d['date'] . ' · ' . $d['time'] ) ); ?></p>
 						<?php else : ?>
-							<p><?php echo esc_html( mysql2date( 'l', $b->start_at ) . ', ' . $d['date'] . ' · ' . $d['time'] . ' – ' . $d['end_time'] ); ?></p>
+							<p><?php echo esc_html( mysql2date( 'l', $b->start_at ) . ', ' . $d['date'] . ' · ' . $d['time'] . ( '' !== (string) $d['end_time'] ? ' – ' . $d['end_time'] : '' ) ); ?></p>
 						<?php endif; ?>
 						<?php if ( ! $solo && $b->staff_id && isset( OSB_Admin_Dashboard::name_maps()['staff'][ (int) $b->staff_id ] ) ) : ?><p class="osb-muted"><?php /* translators: %s staff */ echo esc_html( sprintf( __( 'With %s', 'osam-bookings' ), OSB_Admin_Dashboard::name_maps()['staff'][ (int) $b->staff_id ] ) ); ?></p><?php endif; ?>
 						<?php if ( $d['location'] ) : ?><p class="osb-muted"><?php echo esc_html( $d['location'] ); ?></p><?php endif; ?>
@@ -609,7 +609,7 @@ class OSB_Admin_Bookings {
 						</div>
 						<div class="osb-if-service">
 							<div class="osb-field"><label for="osb_m_service"><?php esc_html_e( 'Service', 'osam-bookings' ); ?></label><select name="service_id" id="osb_m_service" data-check>
-								<?php foreach ( $services as $s ) : ?><option value="<?php echo (int) $s->id; ?>"><?php echo esc_html( $s->name . ' (' . $s->duration . ' min' . ( 'active' !== $s->status ? ', hidden' : '' ) . ')' ); ?></option><?php endforeach; ?>
+								<?php foreach ( $services as $s ) : ?><option value="<?php echo (int) $s->id; ?>"><?php echo esc_html( $s->name . ' (' . ( OSB_Availability::is_whole_day( $s ) ? __( 'whole day', 'osam-bookings' ) : $s->duration . ' min' ) . ( 'active' !== $s->status ? ', hidden' : '' ) . ')' ); ?></option><?php endforeach; ?>
 							</select></div>
 							<?php if ( ! $solo ) : ?>
 							<div class="osb-field"><label for="osb_m_staff"><?php esc_html_e( 'Staff member', 'osam-bookings' ); ?></label><select name="staff_id" id="osb_m_staff" data-check>
@@ -845,8 +845,12 @@ class OSB_Admin_Bookings {
 			if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) && preg_match( '/^\d{2}:\d{2}$/', $time ) ) {
 				$duration         = strtotime( $b->end_at ) - strtotime( $b->start_at );
 				$start            = strtotime( $date . ' ' . $time . ':00' );
+				$end              = $start + $duration;
+				if ( OSB_Availability::is_whole_day( (int) $b->service_id ) && $date !== substr( $b->start_at, 0, 10 ) ) {
+					list( $start, $end ) = OSB_Availability::span( OSB_DB::get( 'services', (int) $b->service_id ), ! empty( $post['staff_id'] ) ? absint( $post['staff_id'] ) : (int) $b->staff_id, $start );
+				}
 				$data['start_at'] = gmdate( 'Y-m-d H:i:s', $start );
-				$data['end_at']   = gmdate( 'Y-m-d H:i:s', $start + $duration );
+				$data['end_at']   = gmdate( 'Y-m-d H:i:s', $end );
 				if ( $data['start_at'] !== $b->start_at ) {
 					$data['reminder_sent'] = 0;
 					$moved                 = true;

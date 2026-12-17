@@ -240,6 +240,8 @@ class OSB_Install {
 			duration int(11) NOT NULL DEFAULT 60,
 			price decimal(12,2) NOT NULL DEFAULT 0.00,
 			capacity int(11) NOT NULL DEFAULT 1,
+			whole_day tinyint(1) NOT NULL DEFAULT 0,
+			max_per_booking int(11) NOT NULL DEFAULT 0,
 			buffer_before int(11) NOT NULL DEFAULT 0,
 			buffer_after int(11) NOT NULL DEFAULT 0,
 			color varchar(20) NOT NULL DEFAULT '#0273b0',

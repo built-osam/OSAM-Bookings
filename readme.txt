@@ -176,6 +176,10 @@ Every email sent about a booking (standard and custom) is listed under "Emails s
 
 == Changelog ==
 
+= 2.18.0 =
+* New: whole-day services. Switch on “Whole day” for a service and customers pick a date with no time to choose: ideal for collections, deliveries and drop-offs. “Places” becomes the limit for the day, and forms, emails and My bookings show the working hours instead of a start time. These bookings sit in the all-day row of the calendar.
+* New: “Most places per booking” for services, so a group or whole-day service can be limited to one place per customer.
+
 = 2.17.0 =
 * New: move to OSAM Bookings from Amelia. Services, staff, customers, events and every past and upcoming booking are read from Amelia's data on the same site, with times converted to your timezone. Amelia's email wording can be brought across too, with its placeholders translated.
 * New: move from Wix Bookings, by uploading Wix's booking list and contacts CSV files or by connecting with a Wix API key (the key isn't kept afterwards).

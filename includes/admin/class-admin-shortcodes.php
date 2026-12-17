@@ -221,7 +221,7 @@ class OSB_Admin_Shortcodes {
 				<ul class="osb-codelist">
 					<?php
 					foreach ( $services as $sv ) {
-						self::code_row( '[osam_booking service="' . (int) $sv->id . '"]', $sv->name, OSB_Admin_Services::duration_label( (int) $sv->duration ) . ' · ' . ( $sv->price > 0 ? OSB_Settings::money( $sv->price ) : __( 'Free', 'osam-bookings' ) ) );
+						self::code_row( '[osam_booking service="' . (int) $sv->id . '"]', $sv->name, ( OSB_Availability::is_whole_day( $sv ) ? __( 'Whole day', 'osam-bookings' ) : OSB_Admin_Services::duration_label( (int) $sv->duration ) ) . ' · ' . ( $sv->price > 0 ? OSB_Settings::money( $sv->price ) : __( 'Free', 'osam-bookings' ) ) );
 					}
 					foreach ( $cats as $c ) {
 						/* translators: %s category */

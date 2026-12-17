@@ -268,6 +268,9 @@ class OSB_Settings {
 			'step_service'   => __( 'Choose a service', 'osam-bookings' ),
 			'step_staff'     => __( 'Choose who you would like', 'osam-bookings' ),
 			'step_datetime'  => __( 'Pick a date & time', 'osam-bookings' ),
+			'step_date'      => __( 'Pick a date', 'osam-bookings' ),
+			/* translators: %s opening and closing time */
+			'whole_day'      => __( 'All day, %s', 'osam-bookings' ),
 			'step_event'     => __( 'Choose an event', 'osam-bookings' ),
 			'step_course'    => __( 'Choose a course', 'osam-bookings' ),
 			'step_details'   => __( 'Your details', 'osam-bookings' ),

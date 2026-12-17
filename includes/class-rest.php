@@ -138,6 +138,8 @@ class OSB_Rest {
 				'price'       => (float) $s->price,
 				'price_label' => self::price_label( (float) $s->price ),
 				'capacity'    => (int) $s->capacity,
+				'max'         => OSB_Availability::max_per_booking( $s ),
+				'whole_day'   => OSB_Availability::is_whole_day( $s ),
 				'color'       => $s->color,
 				'image'       => $s->image_id ? wp_get_attachment_image_url( $s->image_id, 'medium' ) : '',
 				'staff'       => $staff,
@@ -208,16 +210,30 @@ class OSB_Rest {
 			sanitize_text_field( (string) $request->get_param( 'date' ) ),
 			max( 1, absint( $request->get_param( 'seats' ) ) )
 		);
+		return rest_ensure_response( self::slots_out( $slots ) );
+	}
+
+	/**
+	 * Free times as the booking form wants them.
+	 *
+	 * @param array $slots From OSB_Availability::day_slots().
+	 * @return array
+	 */
+	private static function slots_out( array $slots ) {
 		$fmt = get_option( 'time_format' );
 		$out = array();
 		foreach ( $slots as $slot ) {
+			$label = date_i18n( $fmt, strtotime( '2000-01-01 ' . $slot['time'] ) );
+			if ( isset( $slot['end'] ) ) {
+				$label .= ' – ' . date_i18n( $fmt, strtotime( '2000-01-01 ' . $slot['end'] ) );
+			}
 			$out[] = array(
 				'time'       => $slot['time'],
-				'label'      => date_i18n( $fmt, strtotime( '2000-01-01 ' . $slot['time'] ) ),
+				'label'      => $label,
 				'seats_left' => $slot['seats_left'],
 			);
 		}
-		return rest_ensure_response( $out );
+		return $out;
 	}
 
 	/**
