@@ -356,11 +356,14 @@ class OSB_Calendar {
 		if ( ( 'unpaid' === $b->payment_status && (float) $b->amount > 0 && ! in_array( $b->status, array( 'cancelled' ), true ) ) || OSB_Deposits::balance_owed( $b ) ) {
 			$classes[] = 'osb-ev-unpaid'; // Money still owed (including a balance after a deposit).
 		}
+		// Booked for the day: the all-day row, not a block for every booking in the time grid.
+		$whole = 'service' === $b->type && OSB_Availability::is_whole_day( (int) $b->service_id );
 		return array(
 			'id'              => 'b-' . (int) $b->id,
 			'title'           => $title,
-			'start'           => self::iso( $b->start_at ),
-			'end'             => self::iso( $b->end_at ),
+			'start'           => $whole ? substr( $b->start_at, 0, 10 ) : self::iso( $b->start_at ),
+			'end'             => $whole ? gmdate( 'Y-m-d', strtotime( $b->start_at ) + DAY_IN_SECONDS ) : self::iso( $b->end_at ),
+			'allDay'          => $whole,
 			'backgroundColor' => $color,
 			'borderColor'     => $color,
 			'textColor'       => self::text_on( $color ),

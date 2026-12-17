@@ -383,7 +383,7 @@ class OSB_Bookings {
 				if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $data['date'] ) || ! preg_match( '/^\d{2}:\d{2}$/', $data['time'] ) ) {
 					return new WP_Error( 'osb_datetime', __( 'Please choose a date and time.', 'osam-bookings' ) );
 				}
-				if ( $seats > max( 1, (int) $service->capacity ) ) {
+				if ( $seats > ( $data['admin'] ? max( 1, (int) $service->capacity ) : OSB_Availability::max_per_booking( $service ) ) ) {
 					return new WP_Error( 'osb_seats', __( 'Too many places requested.', 'osam-bookings' ) );
 				}
 				$start = $data['date'] . ' ' . $data['time'];
@@ -397,11 +397,11 @@ class OSB_Bookings {
 					}
 				}
 
-				$start_ts            = strtotime( $start . ':00' );
+				list( $start_ts, $end_ts ) = OSB_Availability::span( $service, $staff_id, strtotime( $start . ':00' ) );
 				$row['service_id']   = (int) $service->id;
 				$row['staff_id']     = $staff_id;
 				$row['start_at']     = gmdate( 'Y-m-d H:i:s', $start_ts );
-				$row['end_at']       = gmdate( 'Y-m-d H:i:s', $start_ts + (int) $service->duration * 60 );
+				$row['end_at']       = gmdate( 'Y-m-d H:i:s', $end_ts );
 				$row['amount']       = round( OSB_DB::service_price( $service, $staff_id ) * $seats, 2 );
 				$item                = $service;
 			} elseif ( 'course' === $row['type'] ) {
@@ -705,6 +705,7 @@ class OSB_Bookings {
 
 		$start = strtotime( $booking->start_at );
 		$end   = strtotime( $booking->end_at );
+		$whole = OSB_Availability::is_whole_day( $service );
 
 		$details = array(
 			'id'             => (int) $booking->id,
@@ -714,8 +715,10 @@ class OSB_Bookings {
 			'staff_email'    => $staff ? $staff->email : '',
 			'location'       => $event ? $event->location : ( $course ? $course->location : '' ),
 			'date'           => date_i18n( get_option( 'date_format' ), $start ),
-			'time'           => date_i18n( get_option( 'time_format' ), $start ),
-			'end_time'       => date_i18n( get_option( 'time_format' ), $end ),
+			// Booked for the day: the hours are one label ("9:00 am – 5:00 pm"), so no start time is shown on its own.
+			'time'           => date_i18n( get_option( 'time_format' ), $start ) . ( $whole ? ' – ' . date_i18n( get_option( 'time_format' ), $end ) : '' ),
+			'end_time'       => $whole ? '' : date_i18n( get_option( 'time_format' ), $end ),
+			'whole_day'      => $whole,
 			'duration'       => (int) round( ( $end - $start ) / 60 ),
 			'seats'          => (int) $booking->seats,
 			'amount'         => OSB_Settings::money( $booking->amount, $booking->currency ),
@@ -806,7 +809,7 @@ class OSB_Bookings {
 			OSB_Availability::flush();
 			$ok = false;
 			foreach ( OSB_Availability::day_slots( (int) $booking->service_id, (int) $booking->staff_id, $date, max( 1, (int) $booking->seats ) ) as $slot ) {
-				if ( $slot['time'] === $time ) {
+				if ( $slot['time'] === $time || isset( $slot['end'] ) ) {
 					$ok = true;
 				}
 			}
@@ -816,6 +819,10 @@ class OSB_Bookings {
 			}
 			$length   = strtotime( $booking->end_at ) - strtotime( $booking->start_at );
 			$start    = strtotime( $date . ' ' . $time . ':00' );
+			if ( OSB_Availability::is_whole_day( (int) $booking->service_id ) ) {
+				list( $start, $end ) = OSB_Availability::span( OSB_DB::get( 'services', (int) $booking->service_id ), (int) $booking->staff_id, $start );
+				$length              = $end - $start;
+			}
 			$previous = $booking->start_at;
 			OSB_DB::update(
 				'bookings',
@@ -846,7 +853,7 @@ class OSB_Bookings {
 	 * @param bool   $by_customer Customer moved it (admin gets told).
 	 */
 	public static function notify_moved( $booking, $previous, $by_customer ) {
-		$extra = array( '{previous_when}' => esc_html( date_i18n( 'l ' . get_option( 'date_format' ) . ', ' . get_option( 'time_format' ), strtotime( $previous ) ) ) );
+		$extra = array( '{previous_when}' => esc_html( date_i18n( 'l ' . get_option( 'date_format' ) . ( OSB_Availability::is_whole_day( (int) $booking->service_id ) ? '' : ', ' . get_option( 'time_format' ) ), strtotime( $previous ) ) ) );
 		OSB_Emails::send( 'customer_rescheduled', $booking, $booking->customer_email, false, $extra );
 		if ( $by_customer ) {
 			OSB_Emails::send( 'admin_rescheduled', $booking, OSB_Emails::admin_recipients(), false, $extra );

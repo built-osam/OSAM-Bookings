@@ -4,7 +4,7 @@ Tags: booking, appointments, events, courses, stripe, paypal, woocommerce, zoom
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.17.0
+Stable tag: 2.18.0
 License: GPLv2 or later
 
 Booking system for services (appointments, group sessions), events and multi-session courses, with Stripe, PayPal, WooCommerce and pay-on-site payments.
@@ -175,6 +175,10 @@ Ready-made starting points: aftercare, how to prepare, welcome for first-timers,
 Every email sent about a booking (standard and custom) is listed under "Emails sent" on the booking.
 
 == Changelog ==
+
+= 2.18.0 =
+* New: whole-day services. Switch on “Whole day” for a service and customers pick a date with no time to choose: ideal for collections, deliveries and drop-offs. “Places” becomes the limit for the day, and forms, emails and My bookings show the working hours instead of a start time. These bookings sit in the all-day row of the calendar.
+* New: “Most places per booking” for services, so a group or whole-day service can be limited to one place per customer.
 
 = 2.17.0 =
 * New: move to OSAM Bookings from Amelia. Services, staff, customers, events and every past and upcoming booking are read from Amelia's data on the same site, with times converted to your timezone. Amelia's email wording can be brought across too, with its placeholders translated.

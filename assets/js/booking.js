@@ -416,7 +416,7 @@
 		var s = this.s;
 		var d = s.result || {};
 		s.resched = { from: d };
-		s.service = { id: d.service_id, name: d.item_name, capacity: 1, staff: [d.staff_id] };
+		s.service = { id: d.service_id, name: d.item_name, capacity: 1, staff: [d.staff_id], whole_day: !!d.whole_day };
 		s.staff = d.staff_name ? { id: d.staff_id, name: d.staff_name } : null;
 		s.seats = d.seats || 1;
 		s.date = s.time = s.slots = null;
@@ -1133,7 +1133,7 @@
 		if (s.course) { return Math.max(1, s.course.max_per_booking); }
 		if (s.service && s.service.capacity > 1) {
 			var slot = (s.slots || []).filter(function (x) { return x.time === s.time; })[0];
-			return Math.max(1, slot ? slot.seats_left : s.service.capacity);
+			return Math.max(1, Math.min(slot ? slot.seats_left : s.service.capacity, s.service.max || s.service.capacity));
 		}
 		return 1;
 	};
@@ -1508,7 +1508,7 @@
 		var steps = this.steps();
 		if (steps.length < 2) { return ''; }
 		var cur = steps.indexOf(this.s.step);
-		var names = { service: L.step_service, staff: L.step_staff, datetime: L.step_datetime, event: L.step_event, course: L.step_course, table: L.step_table, resource: L.step_resource, res_when: L.step_res_when, bundle: T.stepBundle, details: L.step_details };
+		var names = { service: L.step_service, staff: L.step_staff, datetime: this.s.service && this.s.service.whole_day ? L.step_date : L.step_datetime, event: L.step_event, course: L.step_course, table: L.step_table, resource: L.step_resource, res_when: L.step_res_when, bundle: T.stepBundle, details: L.step_details };
 		return '<ol class="osb-progress">' + steps.map(function (st, i) {
 			var cls = i < cur ? 'is-done' : (i === cur ? 'is-current' : '');
 			var inner = i < cur ? '<button type="button" data-osb="goto" data-value="' + st + '">' + esc(names[st]) + '</button>' : '<span>' + esc(names[st]) + '</span>';
@@ -1537,7 +1537,7 @@
 			html += '<button type="button" class="osb-card" data-osb="service" data-value="' + x.id + '" style="--osb-item:' + esc(x.color) + '">' +
 				(x.image ? '<img class="osb-card__img" src="' + esc(x.image) + '" alt="" loading="lazy">' : '<span class="osb-card__dot"></span>') +
 				'<span class="osb-card__body"><span class="osb-card__name">' + esc(x.name) + '</span>' +
-				'<span class="osb-card__meta osb-card__duration">' + x.duration + ' ' + esc(T.minutes) + (x.online ? ' · ' + esc(T.online) : '') + '</span>' +
+				'<span class="osb-card__meta osb-card__duration">' + (x.whole_day ? esc(L.res_day) : x.duration + ' ' + esc(T.minutes)) + (x.online ? ' · ' + esc(T.online) : '') + '</span>' +
 				(x.description ? '<span class="osb-card__desc">' + x.description + '</span>' : '') +
 				'</span><span class="osb-card__price">' + esc(x.price_label) + '</span></button>';
 		});
@@ -1575,7 +1575,7 @@
 
 	Booking.prototype.view_datetime = function () {
 		var s = this.s;
-		var html = '<h3 class="osb-title">' + esc(s.resched ? T.rescheduleTitle : L.step_datetime) + '</h3>';
+		var html = '<h3 class="osb-title">' + esc(s.resched ? T.rescheduleTitle : (s.service.whole_day ? L.step_date : L.step_datetime)) + '</h3>';
 		html += '<p class="osb-subtitle">' + esc(s.service.name) + (s.staff && !G.solo ? ' · ' + esc(s.staff.name) : '') + '</p>';
 		html += '<div class="osb-datetime"><div class="osb-calendar">' + this.renderCalendar() + '</div><div class="osb-slots" aria-live="polite">';
 		if (!s.date) {
@@ -1585,7 +1585,12 @@
 			if (s.slots === null) {
 				html += '<div class="osb-loading">' + esc(T.loading) + '</div>';
 			} else if (!s.slots.length) {
-				html += '<p class="osb-muted">' + esc(L.no_slots) + '</p>';
+				html += '<p class="osb-muted">' + esc(s.service.whole_day ? L.sold_out : L.no_slots) + '</p>';
+			} else if (s.service.whole_day) {
+				// Booked for the day: say when, and carry on. There is no time to choose.
+				var day = s.slots[0];
+				html += '<p>' + esc((L.whole_day || '%s').replace('%s', day.label)) + (s.service.capacity > 1 ? '<br><small class="osb-seats-left">' + esc((L.seats_left || '%d').replace('%d', day.seats_left)) + '</small>' : '') + '</p>' +
+					'<button type="button" class="osb-btn osb-btn--primary" data-osb="time" data-value="' + esc(day.time) + '">' + esc(L.next) + '</button>';
 			} else {
 				html += '<div class="osb-slots__grid">' + s.slots.map(function (x) {
 					var left = s.service.capacity > 1 ? '<small class="osb-seats-left">' + esc((L.seats_left || '%d').replace('%d', x.seats_left)) + '</small>' : '';

@@ -91,6 +91,52 @@ class OSB_Availability {
 	}
 
 	/**
+	 * Is this service booked by the day, with no time to choose?
+	 *
+	 * @param object|int|null $service Service row or id.
+	 * @return bool
+	 */
+	public static function is_whole_day( $service ) {
+		if ( is_numeric( $service ) ) {
+			$map     = self::services_map();
+			$service = isset( $map[ (int) $service ] ) ? $map[ (int) $service ] : null;
+		}
+		return $service && ! empty( $service->whole_day );
+	}
+
+	/**
+	 * Start and end of a booking that begins at $start. A whole-day booking runs from the start of
+	 * that person's working day to the end of it; when they don't work that day (admin override)
+	 * the given start and the service's duration are used.
+	 *
+	 * @param object $service  Service row.
+	 * @param int    $staff_id Staff.
+	 * @param int    $start    Naive start timestamp.
+	 * @return int[] [ start, end ]
+	 */
+	public static function span( $service, $staff_id, $start ) {
+		if ( self::is_whole_day( $service ) ) {
+			$ranges = self::working_ranges( $staff_id, gmdate( 'Y-m-d', $start ) );
+			if ( $ranges ) {
+				return array( min( array_column( $ranges, 0 ) ), max( array_column( $ranges, 1 ) ) );
+			}
+		}
+		return array( $start, $start + (int) $service->duration * 60 );
+	}
+
+	/**
+	 * Most places one customer can take in one booking.
+	 *
+	 * @param object $service Service row.
+	 * @return int
+	 */
+	public static function max_per_booking( $service ) {
+		$capacity = max( 1, (int) $service->capacity );
+		$max      = isset( $service->max_per_booking ) ? (int) $service->max_per_booking : 0;
+		return $max > 0 ? min( $max, $capacity ) : $capacity;
+	}
+
+	/**
 	 * Booking window bounds.
 	 *
 	 * @return array [ DateTimeImmutable earliest_start, DateTimeImmutable last_day_end ]
@@ -196,16 +242,16 @@ class OSB_Availability {
 	 * @return int Seats left after nothing is booked yet (0 = unavailable).
 	 */
 	private static function seats_left_for( $service, $staff_id, $start, $seats = 1 ) {
-		$dur      = (int) $service->duration * 60;
 		$bb       = (int) $service->buffer_before * 60;
 		$ba       = (int) $service->buffer_after * 60;
 		$capacity = max( 1, (int) $service->capacity );
-		$end      = $start + $dur;
+		$whole    = self::is_whole_day( $service );
+		$end      = self::span( $service, $staff_id, $start )[1];
 		$taken    = 0;
 
 		foreach ( self::busy_for( $staff_id, gmdate( 'Y-m-d', $start ) ) as $b ) {
-			// Same group session: share capacity instead of conflicting.
-			if ( $capacity > 1 && $b['service_id'] === (int) $service->id && $b['start'] === $start ) {
+			// Same group session (or same day, for whole-day services): share capacity instead of conflicting.
+			if ( $capacity > 1 && $b['service_id'] === (int) $service->id && ( $b['start'] === $start || ( $whole && gmdate( 'Y-m-d', $b['start'] ) === gmdate( 'Y-m-d', $start ) ) ) ) {
 				$taken += $b['seats'];
 				continue;
 			}
@@ -271,7 +317,37 @@ class OSB_Availability {
 		$step     = max( 300, $step );
 
 		$slots = array();
+		$whole = self::is_whole_day( $service );
 		foreach ( self::candidate_staff( $service_id, $staff_id ) as $sid ) {
+			if ( $whole ) {
+				// One choice for the day, from opening to closing.
+				if ( ! self::working_ranges( $sid, $date ) ) {
+					continue;
+				}
+				list( $from, $to ) = self::span( $service, $sid, strtotime( $date . ' 00:00:00' ) );
+				$left              = $from < $earliest_naive ? 0 : self::seats_left_for( $service, $sid, $from, $seats );
+				if ( $left < 1 ) {
+					continue;
+				}
+				// People with different hours share one choice; the booking takes the hours of whoever gets it.
+				if ( ! $slots ) {
+					$slots['day'] = array(
+						'time'       => gmdate( 'H:i', $from ),
+						'end'        => gmdate( 'H:i', $to ),
+						'staff'      => array(),
+						'seats_left' => 0,
+					);
+				} else {
+					$slots['day']['time'] = min( $slots['day']['time'], gmdate( 'H:i', $from ) );
+					$slots['day']['end']  = max( $slots['day']['end'], gmdate( 'H:i', $to ) );
+				}
+				$slots['day']['staff'][]    = $sid;
+				$slots['day']['seats_left'] = max( $slots['day']['seats_left'], $left );
+				if ( $first_only ) {
+					return array_values( $slots );
+				}
+				continue;
+			}
 			foreach ( self::working_ranges( $sid, $date ) as $range ) {
 				for ( $t = $range[0]; $t + $dur <= $range[1]; $t += $step ) {
 					if ( $t < $earliest_naive ) {
@@ -427,8 +503,8 @@ class OSB_Availability {
 		}
 		$staff_id = (int) $a['staff_id'] ? (int) $a['staff_id'] : ( OSB_DB::is_solo() ? OSB_DB::solo_staff_id() : 0 );
 		$staff    = $staff_id ? OSB_DB::get( 'staff', $staff_id ) : null;
-		$start    = strtotime( $a['date'] . ' ' . $a['time'] . ':00' );
-		$end      = $start + (int) $service->duration * 60;
+		$whole    = self::is_whole_day( $service );
+		list( $start, $end ) = self::span( $service, $staff_id, strtotime( $a['date'] . ' ' . $a['time'] . ':00' ) );
 
 		if ( gmdate( 'Y-m-d H:i:s', $start ) < current_time( 'mysql' ) ) {
 			$warnings[] = __( 'This time is in the past.', 'osam-bookings' );
@@ -452,7 +528,7 @@ class OSB_Availability {
 		} else {
 			$inside = false;
 			foreach ( self::working_ranges( $staff_id, $a['date'] ) as $r ) {
-				if ( $start >= $r[0] && $end <= $r[1] ) {
+				if ( $whole || ( $start >= $r[0] && $end <= $r[1] ) ) {
 					$inside = true;
 				}
 			}
@@ -478,7 +554,7 @@ class OSB_Availability {
 			}
 			$bs = strtotime( $b->start_at );
 			$be = strtotime( $b->end_at );
-			if ( $capacity > 1 && (int) $b->service_id === (int) $service->id && $bs === $start ) {
+			if ( $capacity > 1 && (int) $b->service_id === (int) $service->id && ( $bs === $start || ( $whole && gmdate( 'Y-m-d', $bs ) === $a['date'] ) ) ) {
 				$shared += (int) $b->seats;
 				continue;
 			}
@@ -534,7 +610,7 @@ class OSB_Availability {
 		$time  = substr( $start, 11, 5 );
 		$slots = self::day_slots( $service_id, $staff_id, $date, $seats );
 		foreach ( $slots as $slot ) {
-			if ( $slot['time'] !== $time ) {
+			if ( $slot['time'] !== $time && ! isset( $slot['end'] ) ) { // A whole day has only one choice.
 				continue;
 			}
 			if ( 1 === count( $slot['staff'] ) ) {
