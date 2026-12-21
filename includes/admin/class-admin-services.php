@@ -18,6 +18,7 @@ class OSB_Admin_Services {
 	public static function init() {
 		add_action( 'admin_post_osb_save_service', array( __CLASS__, 'save' ) );
 		add_action( 'admin_post_osb_delete_service', array( __CLASS__, 'delete' ) );
+		add_action( 'admin_post_osb_service_times', array( __CLASS__, 'save_times' ) );
 		add_action( 'wp_ajax_osb_sort', array( __CLASS__, 'sort' ) );
 	}
 
@@ -194,7 +195,7 @@ class OSB_Admin_Services {
 			<div class="osb-section">
 				<div class="osb-section__intro"><h2><?php esc_html_e( 'Time & price', 'osam-bookings' ); ?></h2><p><?php esc_html_e( 'Buffers block time either side for setup, cleaning or travel — customers don’t see them.', 'osam-bookings' ); ?></p></div>
 				<div class="osb-card">
-					<label class="osb-switch"><input type="checkbox" name="whole_day" value="1" <?php checked( ! empty( $s->whole_day ) ); ?> onchange="document.getElementById('osb_dur_field').hidden=this.checked"><span></span><?php esc_html_e( 'Whole day — customers pick a date, not a time', 'osam-bookings' ); ?></label>
+					<label class="osb-switch"><input type="checkbox" name="whole_day" value="1" <?php checked( ! empty( $s->whole_day ) ); ?> onchange="document.getElementById('osb_dur_field').hidden=this.checked;document.getElementById('osb_slotmode').hidden=this.checked"><span></span><?php esc_html_e( 'Whole day — customers pick a date, not a time', 'osam-bookings' ); ?></label>
 					<p class="osb-help"><?php esc_html_e( 'For collections, deliveries and drop-offs. The booking runs for the working hours of whoever provides it, and “Places” below is the limit for the day. It fills that person’s diary, so if they also take timed appointments, give this service its own staff member.', 'osam-bookings' ); ?></p>
 					<div class="osb-fieldgrid">
 						<div class="osb-field osb-field--third" id="osb_dur_field" <?php echo empty( $s->whole_day ) ? '' : 'hidden'; ?>><label for="osb_duration"><?php esc_html_e( 'Duration', 'osam-bookings' ); ?></label><div class="osb-affix"><input type="number" id="osb_duration" name="duration" min="5" step="5" value="<?php echo (int) $s->duration; ?>"><span><?php esc_html_e( 'min', 'osam-bookings' ); ?></span></div>
@@ -234,6 +235,17 @@ class OSB_Admin_Services {
 				<div class="osb-section__intro"><h2><?php esc_html_e( 'Availability & payment', 'osam-bookings' ); ?></h2><p><?php esc_html_e( 'Hidden services can still be booked by you from the admin.', 'osam-bookings' ); ?></p></div>
 				<div class="osb-card">
 					<label class="osb-switch"><input type="hidden" name="status" value="hidden"><input type="checkbox" name="status" value="active" <?php checked( 'active', $s->status ); ?>><span></span><?php esc_html_e( 'Customers can book this online', 'osam-bookings' ); ?></label>
+					<?php $mode = isset( $s->slot_mode ) && 'chosen' === $s->slot_mode ? 'chosen' : ''; ?>
+					<fieldset class="osb-field osb-slotmode" id="osb_slotmode" <?php echo empty( $s->whole_day ) ? '' : 'hidden'; ?>>
+						<legend><?php esc_html_e( 'When can customers book it?', 'osam-bookings' ); ?></legend>
+						<label class="osb-radio"><input type="radio" name="slot_mode" value="" <?php checked( '', $mode ); ?>> <span><strong><?php esc_html_e( 'Any free time in working hours', 'osam-bookings' ); ?></strong><br><small><?php esc_html_e( 'The usual way: every gap in the diary that fits is offered.', 'osam-bookings' ); ?></small></span></label>
+						<label class="osb-radio"><input type="radio" name="slot_mode" value="chosen" <?php checked( 'chosen', $mode ); ?>> <span><strong><?php esc_html_e( 'Only the times I choose', 'osam-bookings' ); ?></strong><br><small><?php esc_html_e( 'Pick the exact start times on a calendar, e.g. to fill quiet days. Nothing else is offered for this service.', 'osam-bookings' ); ?></small></span></label>
+						<?php if ( 'chosen' === $mode && $s->id ) : ?>
+							<p class="osb-help"><a href="#osb-times"><?php esc_html_e( 'Choose the times below ↓', 'osam-bookings' ); ?></a></p>
+						<?php else : ?>
+							<p class="osb-help osb-slotmode__hint" hidden><?php esc_html_e( 'Save the service, then pick the times underneath.', 'osam-bookings' ); ?></p>
+						<?php endif; ?>
+					</fieldset>
 					<div class="osb-field"><label><?php esc_html_e( 'Payment methods offered', 'osam-bookings' ); ?></label><?php OSB_Admin::methods_checkboxes( $s->payment_methods ); ?></div>
 					<?php OSB_Deposits::item_fields( $s ); ?>
 				</div>
@@ -247,6 +259,9 @@ class OSB_Admin_Services {
 			</div>
 		</form>
 		<?php
+		if ( $s->id && OSB_Availability::uses_chosen_times( $s ) ) {
+			self::times_section( $s );
+		}
 		OSB_Admin::close();
 	}
 
@@ -266,6 +281,7 @@ class OSB_Admin_Services {
 			'price'           => max( 0, (float) ( isset( $post['price'] ) ? $post['price'] : 0 ) ),
 			'capacity'        => max( 1, absint( isset( $post['capacity'] ) ? $post['capacity'] : 1 ) ),
 			'whole_day'       => empty( $post['whole_day'] ) ? 0 : 1,
+			'slot_mode'       => isset( $post['slot_mode'] ) && 'chosen' === $post['slot_mode'] ? 'chosen' : '',
 			'max_per_booking' => absint( isset( $post['max_per_booking'] ) ? $post['max_per_booking'] : 0 ),
 			'buffer_before'   => absint( isset( $post['buffer_before'] ) ? $post['buffer_before'] : 0 ),
 			'buffer_after'    => absint( isset( $post['buffer_after'] ) ? $post['buffer_after'] : 0 ),
@@ -306,7 +322,234 @@ class OSB_Admin_Services {
 		OSB_Availability::bust_cache();
 		do_action( 'osb_service_saved', $id, $data );
 
-		OSB_Admin::redirect( admin_url( 'admin.php?page=osb-services&action=edit&id=' . $id ) );
+		OSB_Admin::redirect( admin_url( 'admin.php?page=osb-services&action=edit&id=' . $id . ( 'chosen' === $data['slot_mode'] ? '#osb-times' : '' ) ) );
+	}
+
+	/**
+	 * Start times shown as rows in the "times customers can book" grid: every half hour from
+	 * 7am to 7pm (every quarter hour for services shorter than half an hour).
+	 *
+	 * @param object $s Service row.
+	 * @return string[] 'H:i'
+	 */
+	public static function grid_times( $s ) {
+		$step = (int) $s->duration < 30 ? 15 : 30;
+		/**
+		 * First and last start time, and the step in minutes, for the chosen-times grid.
+		 *
+		 * @param array  $range [ 'H:i', 'H:i', int minutes ].
+		 * @param object $s     Service.
+		 */
+		$range = apply_filters( 'osb_chosen_times_range', array( '07:00', '19:00', $step ), $s );
+		$first = $range[0];
+		$last  = $range[1];
+		$step  = max( 5, (int) ( isset( $range[2] ) ? $range[2] : $step ) );
+		$out = array();
+		for ( $t = strtotime( '2000-01-01 ' . $first ); $t <= strtotime( '2000-01-01 ' . $last ); $t += $step * 60 ) {
+			$out[] = gmdate( 'H:i', $t );
+		}
+		return $out;
+	}
+
+	/**
+	 * "Times customers can book" for a service set to "Only the times I choose": a week of tick
+	 * boxes (one per start time), with a summary of every time still ahead.
+	 *
+	 * @param object $s Service row.
+	 */
+	private static function times_section( $s ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended
+		$solo  = OSB_DB::is_solo();
+		$who   = $solo ? 0 : ( isset( $_GET['who'] ) ? absint( $_GET['who'] ) : 0 );
+		$today = current_time( 'Y-m-d' );
+		$week  = isset( $_GET['week'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', sanitize_text_field( wp_unslash( $_GET['week'] ) ) ) ? sanitize_text_field( wp_unslash( $_GET['week'] ) ) : $today;
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$mon   = gmdate( 'Y-m-d', strtotime( $week . ' -' . ( (int) gmdate( 'N', strtotime( $week ) ) - 1 ) . ' days' ) );
+		$days  = array();
+		for ( $i = 0; $i < 7; $i++ ) {
+			$days[] = gmdate( 'Y-m-d', strtotime( $mon . ' +' . $i . ' days' ) );
+		}
+		$now      = current_time( 'Y-m-d H:i' );
+		$times    = self::grid_times( $s );
+		$chosen   = array();
+		$upcoming = OSB_Availability::upcoming_chosen( $s->id );
+		foreach ( OSB_Availability::chosen_slots( $s->id ) as $c ) {
+			if ( $c['staff_id'] === $who ) {
+				$chosen[ substr( $c['start_at'], 0, 16 ) ] = true;
+				// A time off the usual grid still gets a row, so saving the week doesn't drop it.
+				if ( substr( $c['start_at'], 0, 10 ) >= $mon && substr( $c['start_at'], 0, 10 ) <= end( $days ) ) {
+					$times[] = substr( $c['start_at'], 11, 5 );
+				}
+			}
+		}
+		$times = array_values( array_unique( $times ) );
+		sort( $times );
+		// Bookings already made for this service this week (shown, and kept even if a time is unticked).
+		$booked = array();
+		list( $rows ) = OSB_DB::query_bookings(
+			array(
+				'service_id' => $s->id,
+				'from'       => $mon,
+				'to'         => end( $days ),
+				'per_page'   => 500,
+			)
+		);
+		foreach ( (array) $rows as $b ) {
+			if ( in_array( $b->status, OSB_DB::blocking_statuses(), true ) ) {
+				$booked[ substr( $b->start_at, 0, 16 ) ] = true;
+			}
+		}
+		$staff    = $solo ? array() : OSB_DB::staff_for_service( $s->id );
+		$base     = admin_url( 'admin.php?page=osb-services&action=edit&id=' . (int) $s->id );
+		$week_url = static function ( $date ) use ( $base, $who ) {
+			return add_query_arg( array( 'week' => $date, 'who' => $who ), $base ) . '#osb-times';
+		};
+		$df       = get_option( 'date_format' );
+		$tf       = get_option( 'time_format' );
+		?>
+		<div class="osb-section osb-section--wide osb-times-section" id="osb-times">
+			<div class="osb-section__intro">
+				<h2><?php esc_html_e( 'Times customers can book', 'osam-bookings' ); ?></h2>
+				<p><?php esc_html_e( 'Tick the start times you’re free for this service, then save. Only these times are offered online, and each one disappears once it’s booked or something else fills that time in the diary.', 'osam-bookings' ); ?></p>
+				<p><?php esc_html_e( 'Working hours and days off don’t apply to these times. Your minimum notice still does.', 'osam-bookings' ); ?></p>
+			</div>
+			<div class="osb-card">
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="osb-times">
+					<?php wp_nonce_field( 'osb_service_times_' . (int) $s->id ); ?>
+					<input type="hidden" name="action" value="osb_service_times">
+					<input type="hidden" name="id" value="<?php echo (int) $s->id; ?>">
+					<input type="hidden" name="week" value="<?php echo esc_attr( $mon ); ?>">
+					<input type="hidden" name="who" value="<?php echo (int) $who; ?>">
+
+					<div class="osb-times__bar">
+						<a class="osb-btn osb-btn--ghost" href="<?php echo esc_url( $week_url( gmdate( 'Y-m-d', strtotime( $mon . ' -7 days' ) ) ) ); ?>" aria-label="<?php esc_attr_e( 'Previous week', 'osam-bookings' ); ?>">‹</a>
+						<strong class="osb-times__week"><?php echo esc_html( wp_date( $df, strtotime( $mon . ' 12:00:00' ) ) . ' – ' . wp_date( $df, strtotime( end( $days ) . ' 12:00:00' ) ) ); ?></strong>
+						<a class="osb-btn osb-btn--ghost" href="<?php echo esc_url( $week_url( gmdate( 'Y-m-d', strtotime( $mon . ' +7 days' ) ) ) ); ?>" aria-label="<?php esc_attr_e( 'Next week', 'osam-bookings' ); ?>">›</a>
+						<?php if ( $mon > $today ) : ?><a class="osb-times__today" href="<?php echo esc_url( $week_url( $today ) ); ?>"><?php esc_html_e( 'This week', 'osam-bookings' ); ?></a><?php endif; ?>
+						<?php if ( $staff ) : ?>
+							<label class="osb-times__who"><?php esc_html_e( 'For', 'osam-bookings' ); ?>
+								<select onchange="location.href=this.value">
+									<option value="<?php echo esc_url( add_query_arg( array( 'week' => $mon, 'who' => 0 ), $base ) . '#osb-times' ); ?>"<?php selected( 0, $who ); ?>><?php esc_html_e( 'Anyone who provides it', 'osam-bookings' ); ?></option>
+									<?php foreach ( $staff as $st ) : ?>
+										<option value="<?php echo esc_url( add_query_arg( array( 'week' => $mon, 'who' => (int) $st->id ), $base ) . '#osb-times' ); ?>"<?php selected( (int) $st->id, $who ); ?>><?php echo esc_html( $st->name ); ?></option>
+									<?php endforeach; ?>
+								</select>
+							</label>
+						<?php endif; ?>
+					</div>
+
+					<div class="osb-times__scroll">
+						<table class="osb-times__grid">
+							<thead><tr><th scope="col"><span class="screen-reader-text"><?php esc_html_e( 'Time', 'osam-bookings' ); ?></span></th>
+								<?php foreach ( $days as $d ) : ?>
+									<th scope="col" class="<?php echo $d === $today ? 'is-today' : ''; ?>">
+										<?php echo esc_html( wp_date( 'D', strtotime( $d . ' 12:00:00' ) ) ); ?><br><span><?php echo esc_html( wp_date( 'j M', strtotime( $d . ' 12:00:00' ) ) ); ?></span>
+										<?php if ( $d >= $today ) : ?><br><button type="button" class="osb-times__col" data-day="<?php echo esc_attr( $d ); ?>"><?php esc_html_e( 'All', 'osam-bookings' ); ?></button><?php endif; ?>
+									</th>
+								<?php endforeach; ?>
+							</tr></thead>
+							<tbody>
+							<?php foreach ( $times as $t ) : ?>
+								<tr>
+									<th scope="row"><?php echo esc_html( gmdate( $tf, strtotime( '2000-01-01 ' . $t ) ) ); ?></th>
+									<?php
+									foreach ( $days as $d ) :
+										$key  = $d . ' ' . $t;
+										$past = $key <= $now;
+										$on   = isset( $chosen[ $key ] );
+										$bk   = isset( $booked[ $key ] );
+										?>
+										<td class="<?php echo esc_attr( trim( ( $past ? 'is-past ' : '' ) . ( $bk ? 'is-booked' : '' ) ) ); ?>">
+											<?php if ( $bk ) : ?>
+												<span class="osb-times__booked" title="<?php esc_attr_e( 'Booked', 'osam-bookings' ); ?>"><?php esc_html_e( 'Booked', 'osam-bookings' ); ?></span>
+												<?php if ( $on ) : ?><input type="hidden" name="times[]" value="<?php echo esc_attr( $key ); ?>"><?php endif; ?>
+											<?php elseif ( $past ) : ?>
+												<?php echo $on ? '<span class="dashicons dashicons-yes" aria-label="' . esc_attr__( 'Chosen', 'osam-bookings' ) . '"></span>' : ''; ?>
+											<?php else : ?>
+												<label><input type="checkbox" name="times[]" value="<?php echo esc_attr( $key ); ?>" data-day="<?php echo esc_attr( $d ); ?>" <?php checked( $on ); ?>><span class="screen-reader-text"><?php echo esc_html( wp_date( $df, strtotime( $d . ' 12:00:00' ) ) . ' ' . gmdate( $tf, strtotime( '2000-01-01 ' . $t ) ) ); ?></span></label>
+											<?php endif; ?>
+										</td>
+									<?php endforeach; ?>
+								</tr>
+							<?php endforeach; ?>
+							</tbody>
+						</table>
+					</div>
+
+					<div class="osb-times__foot">
+						<button class="osb-btn osb-btn--primary"><?php esc_html_e( 'Save times for this week', 'osam-bookings' ); ?></button>
+						<label class="osb-times__repeat"><?php esc_html_e( 'and copy them to the next', 'osam-bookings' ); ?>
+							<select name="repeat"><?php for ( $w = 0; $w <= 12; $w++ ) : ?><option value="<?php echo (int) $w; ?>"><?php echo 0 === $w ? esc_html__( '0 weeks', 'osam-bookings' ) : esc_html( sprintf( /* translators: %d weeks */ _n( '%d week', '%d weeks', $w, 'osam-bookings' ), $w ) ); ?></option><?php endfor; ?></select>
+						</label>
+					</div>
+				</form>
+
+				<p class="osb-help osb-times__summary">
+					<?php
+					if ( $upcoming ) {
+						$first = $upcoming[0]['start'];
+						/* translators: 1: number of times 2: date and time of the next one */
+						echo esc_html( sprintf( _n( '%1$d time ahead, the next on %2$s.', '%1$d times ahead, the next on %2$s.', count( $upcoming ), 'osam-bookings' ), count( $upcoming ), date_i18n( $df . ' ' . $tf, $first ) ) );
+					} else {
+						esc_html_e( 'No times ahead yet, so this service isn’t shown on your booking page.', 'osam-bookings' );
+					}
+					?>
+				</p>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Save the ticked times for one week (and copy them forward if asked).
+	 */
+	public static function save_times() {
+		$post = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$id   = isset( $post['id'] ) ? absint( $post['id'] ) : 0;
+		OSB_Admin::verify( 'osb_service_times_' . $id );
+		$s = OSB_DB::get( 'services', $id );
+		if ( ! $s ) {
+			OSB_Admin::redirect( admin_url( 'admin.php?page=osb-services' ), 'error' );
+		}
+		$week   = isset( $post['week'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $post['week'] ) ? $post['week'] : current_time( 'Y-m-d' );
+		$who    = OSB_DB::is_solo() ? 0 : ( isset( $post['who'] ) ? absint( $post['who'] ) : 0 );
+		$repeat = isset( $post['repeat'] ) ? min( 12, absint( $post['repeat'] ) ) : 0;
+		$now    = current_time( 'Y-m-d H:i' );
+		$ticked = array();
+		foreach ( (array) ( isset( $post['times'] ) ? $post['times'] : array() ) as $t ) {
+			$t = (string) $t;
+			if ( preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $t ) && substr( $t, 0, 10 ) >= $week && substr( $t, 0, 10 ) <= gmdate( 'Y-m-d', strtotime( $week . ' +6 days' ) ) ) {
+				$ticked[] = $t;
+			}
+		}
+
+		for ( $w = 0; $w <= $repeat; $w++ ) {
+			$from  = gmdate( 'Y-m-d', strtotime( $week . ' +' . ( 7 * $w ) . ' days' ) );
+			$to    = gmdate( 'Y-m-d', strtotime( $from . ' +6 days' ) );
+			$want  = array();
+			foreach ( $ticked as $t ) {
+				$moved = gmdate( 'Y-m-d H:i', strtotime( $t . ':00 +' . ( 7 * $w ) . ' days' ) );
+				if ( $moved > $now ) {
+					$want[ $moved ] = true;
+				}
+			}
+			// Unticked future times in that week (for this person) go; past ones are left as history.
+			$drop = array();
+			OSB_Availability::flush();
+			foreach ( OSB_Availability::chosen_slots( $id ) as $c ) {
+				$k = substr( $c['start_at'], 0, 16 );
+				if ( $c['staff_id'] === $who && substr( $k, 0, 10 ) >= $from && substr( $k, 0, 10 ) <= $to && $k > $now && ! isset( $want[ $k ] ) ) {
+					$drop[] = $c['id'];
+				}
+			}
+			if ( $drop ) {
+				OSB_Availability::remove_chosen( $id, $drop );
+			}
+			OSB_Availability::add_chosen( $id, array_keys( $want ), $who );
+		}
+		OSB_Availability::flush();
+
+		OSB_Admin::redirect( add_query_arg( array( 'week' => $week, 'who' => $who ), admin_url( 'admin.php?page=osb-services&action=edit&id=' . $id ) ) . '#osb-times', 'times_saved' );
 	}
 
 	/**
@@ -321,6 +564,7 @@ class OSB_Admin_Services {
 		}
 		OSB_DB::delete( 'services', $id );
 		OSB_DB::set_service_staff( $id, array() );
+		OSB_Availability::remove_chosen( $id );
 		OSB_Admin::redirect( admin_url( 'admin.php?page=osb-services' ), 'deleted' );
 	}
 

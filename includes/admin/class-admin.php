@@ -651,6 +651,7 @@ class OSB_Admin {
 		$messages = array(
 			'saved'     => __( 'Saved.', 'osam-bookings' ),
 			'deleted'   => __( 'Deleted.', 'osam-bookings' ),
+			'times_saved' => __( 'Times saved. Customers can book them straight away.', 'osam-bookings' ),
 			'created'   => __( 'Booking created.', 'osam-bookings' ),
 			'emailed'   => __( 'Email sent.', 'osam-bookings' ),
 			'bulk'      => __( 'Bookings updated.', 'osam-bookings' ),

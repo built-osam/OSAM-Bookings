@@ -176,6 +176,12 @@ Every email sent about a booking (standard and custom) is listed under "Emails s
 
 == Changelog ==
 
+= 2.19.0-beta.1 =
+* New: “Only the times I choose” for services. Instead of offering every free gap in working hours, pick the exact start times customers can book — ideal for opening up a few slots in quieter weeks. Choose “When can customers book it?” on the service, save, then tick times on a week-by-week grid underneath, with an “All” button per day and an option to copy a week’s times forward for up to 12 weeks.
+* Each chosen time takes one booking (or one group, for group services) and disappears once booked. Times are still checked against the diary, so anything else booked at that time, events, courses and connected Google or Outlook calendars hide it. Working hours and days off don’t apply to chosen times, and they can be further ahead than “Bookable up to”; minimum notice still applies.
+* In a team, a time can be for anyone who provides the service or for one person. To take two jobs at once, choose the time for each person.
+* A service set to chosen times with none ahead is left off the booking page until times are added. Bookings made by hand at other times show a warning, as with times outside working hours.
+
 = 2.18.1 =
 * Fixed: pages with a booking form set to one service, event or course no longer scroll down to the form by themselves when they load. The form still follows along once someone starts using it.
 

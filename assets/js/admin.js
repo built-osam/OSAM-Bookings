@@ -233,6 +233,16 @@
 			$(this).addClass('is-active');
 		});
 
+		/* ---------- chosen times (services) ---------- */
+		$(document).on('change', 'input[name=slot_mode]', function () {
+			$('.osb-slotmode__hint').prop('hidden', this.value !== 'chosen');
+		});
+		$(document).on('click', '.osb-times__col', function () {
+			var $boxes = $(this).closest('.osb-times').find('input[type=checkbox][data-day="' + $(this).data('day') + '"]');
+			var on = $boxes.filter(':checked').length < $boxes.length;
+			$boxes.prop('checked', on);
+		});
+
 		/* ---------- gateway / payment cards ---------- */
 		$(document).on('change', '.osb-gateway__toggle', function () { $(this).closest('.osb-gateway').toggleClass('is-on', this.checked); });
 		$(document).on('change', '.osb-paycard__head input[type=checkbox]', function () { $(this).closest('.osb-paycard').toggleClass('is-on', this.checked); });

@@ -128,6 +128,11 @@ class OSB_Rest {
 			if ( ! $staff ) {
 				continue; // Nobody can deliver it.
 			}
+			// "Only the times I choose" with no times ahead: leave it out of the list (unless the
+			// page asks for it by id) instead of showing a calendar with nothing in it.
+			if ( ! $ids && OSB_Availability::uses_chosen_times( $s ) && ! OSB_Availability::upcoming_chosen( $s->id ) ) {
+				continue;
+			}
 			$out[] = array(
 				'id'          => (int) $s->id,
 				'name'        => $s->name,
@@ -187,7 +192,7 @@ class OSB_Rest {
 			absint( $request->get_param( 'staff_id' ) ),
 			sanitize_text_field( (string) $request->get_param( 'month' ) )
 		);
-		list( $earliest, $latest ) = OSB_Availability::window();
+		list( $earliest, $latest ) = OSB_Availability::window( absint( $request->get_param( 'service_id' ) ) );
 		return rest_ensure_response(
 			array(
 				'dates' => $dates,

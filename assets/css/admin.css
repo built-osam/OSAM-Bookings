@@ -1200,3 +1200,32 @@ body[class*="page_osb-"] #wpfooter { display: none; }
 .osb-deposit-card .osb-deposit-form .osb-formfoot { margin-top: 10px; }
 .osb-deposit-fields { margin-top: 16px; }
 .osb-deposit-fields h3 { margin: 0 0 8px; font-size: 14px; }
+
+/* ---------- Chosen times (services) ---------- */
+.osb-admin .osb-slotmode { border: 0; padding: 0; margin: 4px 0 16px; }
+.osb-admin .osb-slotmode legend { font-weight: 600; color: var(--o-ink); font-size: 13px; margin-bottom: 8px; }
+.osb-admin .osb-radio { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--o-border); border-radius: var(--o-radius-sm); margin-bottom: 8px; cursor: pointer; }
+.osb-admin .osb-radio:has(input:checked) { border-color: var(--o-accent); background: var(--o-accent-50); }
+.osb-admin .osb-radio input { margin-top: 3px; }
+.osb-admin .osb-radio small { color: var(--o-muted); }
+.osb-admin .osb-times__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.osb-admin .osb-times__week { min-width: 210px; text-align: center; color: var(--o-ink); }
+.osb-admin .osb-times__who { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.osb-admin .osb-times__scroll { overflow-x: auto; border: 1px solid var(--o-border); border-radius: var(--o-radius-sm); max-height: 520px; overflow-y: auto; }
+.osb-admin .osb-times__grid { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 13px; }
+.osb-admin .osb-times__grid th, .osb-admin .osb-times__grid td { border-bottom: 1px solid var(--o-border); padding: 0; text-align: center; height: 34px; }
+.osb-admin .osb-times__grid thead th { position: sticky; top: 0; background: var(--o-surface); z-index: 1; padding: 6px 4px; font-weight: 600; color: var(--o-ink); line-height: 1.3; }
+.osb-admin .osb-times__grid thead th span { font-weight: 400; color: var(--o-muted); }
+.osb-admin .osb-times__grid thead th.is-today { color: var(--o-accent-600); }
+.osb-admin .osb-times__grid tbody th { text-align: right; padding: 0 10px; white-space: nowrap; color: var(--o-muted); font-weight: 500; width: 1%; }
+.osb-admin .osb-times__grid td label { display: flex; align-items: center; justify-content: center; height: 34px; cursor: pointer; }
+.osb-admin .osb-times__grid td:has(input:checked) { background: var(--o-ok-bg); }
+.osb-admin .osb-times__grid td.is-past { background: var(--o-bg); color: var(--o-faint); }
+.osb-admin .osb-times__grid td.is-booked { background: var(--o-info-bg); }
+.osb-admin .osb-times__booked { font-size: 11px; font-weight: 600; color: var(--o-info); }
+.osb-admin .osb-times__col { margin-top: 2px; font-size: 11px; border: 0; background: none; color: var(--o-accent-600); cursor: pointer; padding: 0; text-decoration: underline; }
+.osb-admin .osb-times__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.osb-admin .osb-times__repeat { display: inline-flex; align-items: center; gap: 6px; }
+.osb-admin .osb-times__summary { margin-top: 12px; }
+.osb-admin .osb-times-section { margin-top: 28px; border-top: 1px solid var(--o-border); padding-top: 24px; }
+.osb-admin .osb-times-section .osb-section__intro p { max-width: 760px; }

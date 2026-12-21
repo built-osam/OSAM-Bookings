@@ -241,6 +241,7 @@ class OSB_Install {
 			price decimal(12,2) NOT NULL DEFAULT 0.00,
 			capacity int(11) NOT NULL DEFAULT 1,
 			whole_day tinyint(1) NOT NULL DEFAULT 0,
+			slot_mode varchar(10) NOT NULL DEFAULT '',
 			max_per_booking int(11) NOT NULL DEFAULT 0,
 			buffer_before int(11) NOT NULL DEFAULT 0,
 			buffer_after int(11) NOT NULL DEFAULT 0,
@@ -257,6 +258,17 @@ class OSB_Install {
 			created_at datetime NOT NULL,
 			PRIMARY KEY  (id),
 			KEY status (status)
+		) $c;";
+
+		// Chosen times: the only start times customers can book for a service whose slot_mode is 'chosen'.
+		$sql[] = 'CREATE TABLE ' . self::table( 'service_slots' ) . " (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			service_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			staff_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			start_at datetime NOT NULL,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			KEY service_start (service_id,start_at)
 		) $c;";
 
 		$sql[] = 'CREATE TABLE ' . self::table( 'staff' ) . " (

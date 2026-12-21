@@ -36,11 +36,19 @@ class OSB_Availability {
 	public static $exclude_booking = 0;
 
 	/**
+	 * Chosen times per service (per request).
+	 *
+	 * @var array
+	 */
+	private static $chosen_cache = array();
+
+	/**
 	 * Clear caches (after a booking is written).
 	 */
 	public static function flush() {
 		self::$bookings_cache = array();
 		self::$services_map   = null;
+		self::$chosen_cache   = array();
 	}
 
 	/**
@@ -137,14 +145,143 @@ class OSB_Availability {
 	}
 
 	/**
-	 * Booking window bounds.
+	 * Does this service only offer the times chosen on it ("Only the times I choose"), instead of
+	 * every free slot in working hours? Whole-day services always use working days.
 	 *
+	 * @param object|int|null $service Service row or id.
+	 * @return bool
+	 */
+	public static function uses_chosen_times( $service ) {
+		if ( is_numeric( $service ) ) {
+			$map     = self::services_map();
+			$service = isset( $map[ (int) $service ] ) ? $map[ (int) $service ] : null;
+		}
+		return $service && isset( $service->slot_mode ) && 'chosen' === $service->slot_mode && ! self::is_whole_day( $service );
+	}
+
+	/**
+	 * A service's chosen times from yesterday on (cached per request), oldest first.
+	 *
+	 * @param int $service_id Service.
+	 * @return array [ [ 'id' => int, 'staff_id' => int, 'start' => naive timestamp, 'start_at' => 'Y-m-d H:i:s' ], ... ]
+	 */
+	public static function chosen_slots( $service_id ) {
+		$service_id = (int) $service_id;
+		if ( ! isset( self::$chosen_cache[ $service_id ] ) ) {
+			global $wpdb;
+			$t    = OSB_Install::table( 'service_slots' );
+			$from = gmdate( 'Y-m-d 00:00:00', strtotime( current_time( 'mysql' ) ) - DAY_IN_SECONDS );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, staff_id, start_at FROM $t WHERE service_id = %d AND start_at >= %s ORDER BY start_at ASC, id ASC", $service_id, $from ) );
+			$out  = array();
+			foreach ( (array) $rows as $r ) {
+				$out[] = array(
+					'id'       => (int) $r->id,
+					'staff_id' => (int) $r->staff_id,
+					'start'    => strtotime( $r->start_at ),
+					'start_at' => $r->start_at,
+				);
+			}
+			self::$chosen_cache[ $service_id ] = $out;
+		}
+		return self::$chosen_cache[ $service_id ];
+	}
+
+	/**
+	 * Chosen times still ahead (not yet started), oldest first.
+	 *
+	 * @param int $service_id Service.
+	 * @return array Same shape as chosen_slots().
+	 */
+	public static function upcoming_chosen( $service_id ) {
+		$now = strtotime( current_time( 'mysql' ) );
+		return array_values(
+			array_filter(
+				self::chosen_slots( $service_id ),
+				static function ( $c ) use ( $now ) {
+					return $c['start'] > $now;
+				}
+			)
+		);
+	}
+
+	/**
+	 * Add chosen times to a service. Times already there (same start and person) are skipped.
+	 *
+	 * @param int      $service_id Service.
+	 * @param string[] $starts     Local 'Y-m-d H:i' starts.
+	 * @param int      $staff_id   Person (0 = anyone who provides the service).
+	 * @return int How many were added.
+	 */
+	public static function add_chosen( $service_id, array $starts, $staff_id = 0 ) {
+		$have = array();
+		foreach ( self::chosen_slots( $service_id ) as $c ) {
+			$have[ $c['staff_id'] . '|' . substr( $c['start_at'], 0, 16 ) ] = true;
+		}
+		$added = 0;
+		foreach ( array_unique( $starts ) as $s ) {
+			if ( ! preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $s ) || isset( $have[ (int) $staff_id . '|' . $s ] ) ) {
+				continue;
+			}
+			if ( OSB_DB::insert(
+				'service_slots',
+				array(
+					'service_id' => (int) $service_id,
+					'staff_id'   => (int) $staff_id,
+					'start_at'   => $s . ':00',
+					'created_at' => current_time( 'mysql' ),
+				)
+			) ) {
+				$have[ (int) $staff_id . '|' . $s ] = true;
+				++$added;
+			}
+		}
+		self::bust_cache();
+		return $added;
+	}
+
+	/**
+	 * Remove chosen times from a service (bookings already made are not touched).
+	 *
+	 * @param int        $service_id Service.
+	 * @param int[]|null $ids        Slot ids, or null for every time of the service.
+	 * @return int How many were removed.
+	 */
+	public static function remove_chosen( $service_id, $ids = null ) {
+		global $wpdb;
+		$t = OSB_Install::table( 'service_slots' );
+		if ( null === $ids ) {
+			$n = $wpdb->delete( $t, array( 'service_id' => (int) $service_id ) );
+		} else {
+			$n = 0;
+			foreach ( array_map( 'absint', $ids ) as $id ) {
+				$n += (int) $wpdb->delete( $t, array( 'id' => $id, 'service_id' => (int) $service_id ) );
+			}
+		}
+		self::bust_cache();
+		return (int) $n;
+	}
+
+	/**
+	 * Booking window bounds. For a service with chosen times the window reaches the last chosen
+	 * time even when that is further ahead than "Bookable up to": the owner opened it on purpose.
+	 *
+	 * @param object|int|null $service Optional service.
 	 * @return array [ DateTimeImmutable earliest_start, DateTimeImmutable last_day_end ]
 	 */
-	public static function window() {
+	public static function window( $service = null ) {
 		$now      = self::now();
 		$earliest = $now->modify( '+' . max( 0, (float) OSB_Settings::get( 'min_notice_hours' ) * 60 ) . ' minutes' );
 		$latest   = $now->setTime( 23, 59, 59 )->modify( '+' . max( 0, (int) OSB_Settings::get( 'max_advance_days' ) ) . ' days' );
+		if ( $service && self::uses_chosen_times( $service ) ) {
+			$chosen = self::chosen_slots( is_object( $service ) ? $service->id : $service );
+			if ( $chosen ) {
+				$last = new DateTimeImmutable( substr( end( $chosen )['start_at'], 0, 10 ) . ' 23:59:59', self::tz() );
+				if ( $last > $latest ) {
+					$latest = $last;
+				}
+			}
+		}
 		return array( $earliest, $latest );
 	}
 
@@ -305,11 +442,15 @@ class OSB_Availability {
 			return array();
 		}
 
-		list( $earliest, $latest ) = self::window();
+		list( $earliest, $latest ) = self::window( $service );
 		if ( $date < $earliest->format( 'Y-m-d' ) || $date > $latest->format( 'Y-m-d' ) ) {
 			return array();
 		}
 		$earliest_naive = strtotime( $earliest->format( 'Y-m-d H:i:s' ) );
+
+		if ( self::uses_chosen_times( $service ) ) {
+			return apply_filters( 'osb_day_slots', self::chosen_day_slots( $service, $staff_id, $date, $seats, $earliest_naive, $first_only ), $service, $staff_id, $date );
+		}
 
 		$dur      = (int) $service->duration * 60;
 		$interval = (int) OSB_Settings::get( 'slot_interval' );
@@ -376,6 +517,106 @@ class OSB_Availability {
 
 		ksort( $slots );
 		return apply_filters( 'osb_day_slots', array_values( $slots ), $service, $staff_id, $date );
+	}
+
+	/**
+	 * Slots on one day for a service with chosen times: only the times the owner picked, each still
+	 * checked against bookings, events, courses, buffers and connected calendars (so a chosen time
+	 * that has since been filled another way is not offered). Working hours and days off are not
+	 * applied: choosing the time is the owner saying they're free.
+	 *
+	 * @param object $service        Service row.
+	 * @param int    $staff_id       0 = any.
+	 * @param string $date           Y-m-d.
+	 * @param int    $seats          Seats requested.
+	 * @param int    $earliest_naive Earliest bookable start (naive timestamp).
+	 * @param bool   $first_only     Stop at the first slot.
+	 * @return array Same shape as day_slots().
+	 */
+	private static function chosen_day_slots( $service, $staff_id, $date, $seats, $earliest_naive, $first_only ) {
+		$candidates = self::candidate_staff( $service->id, $staff_id );
+		$capacity   = max( 1, (int) $service->capacity );
+
+		// Each chosen time is one booking (or one group of "Places"), whoever takes it. To run two
+		// jobs at once, the time is chosen once per person.
+		$by_start = array();
+		foreach ( self::chosen_slots( $service->id ) as $c ) {
+			if ( gmdate( 'Y-m-d', $c['start'] ) === $date && $c['start'] >= $earliest_naive ) {
+				$by_start[ $c['start'] ][] = $c;
+			}
+		}
+		ksort( $by_start );
+
+		$slots = array();
+		foreach ( $by_start as $start => $rows ) {
+			$remaining = count( $rows ) * $capacity - self::service_seats_at( $service, $start );
+			if ( $remaining < $seats ) {
+				continue;
+			}
+			$slot = array(
+				'time'       => gmdate( 'H:i', $start ),
+				'staff'      => array(),
+				'seats_left' => 0,
+			);
+			foreach ( $rows as $c ) {
+				// A time chosen for one person is only theirs; otherwise anyone who provides the service.
+				$who = $c['staff_id'] ? array_intersect( array( $c['staff_id'] ), $candidates ) : $candidates;
+				foreach ( $who as $sid ) {
+					if ( in_array( (int) $sid, $slot['staff'], true ) ) {
+						continue;
+					}
+					$left = self::seats_left_for( $service, $sid, $start, $seats );
+					if ( $left < 1 ) {
+						continue;
+					}
+					$slot['staff'][]    = (int) $sid;
+					$slot['seats_left'] = max( $slot['seats_left'], min( $left, $remaining ) );
+				}
+			}
+			if ( $slot['staff'] ) {
+				$slots[] = $slot;
+				if ( $first_only ) {
+					break;
+				}
+			}
+		}
+		return $slots;
+	}
+
+	/**
+	 * Places already booked on a service at one start time, across everyone who provides it.
+	 *
+	 * @param object $service Service row.
+	 * @param int    $start   Naive start timestamp.
+	 * @return int
+	 */
+	private static function service_seats_at( $service, $start ) {
+		$taken = 0;
+		foreach ( OSB_DB::service_staff_ids( $service->id ) as $sid ) {
+			foreach ( self::busy_for( (int) $sid, gmdate( 'Y-m-d', $start ) ) as $b ) {
+				if ( $b['service_id'] === (int) $service->id && $b['start'] === (int) $start ) {
+					$taken += max( 1, (int) $b['seats'] );
+				}
+			}
+		}
+		return $taken;
+	}
+
+	/**
+	 * Is there a chosen time for this service at this start (for this person, or for anyone)?
+	 *
+	 * @param object $service  Service row.
+	 * @param int    $staff_id Staff (0 = any).
+	 * @param int    $start    Naive start timestamp.
+	 * @return bool
+	 */
+	public static function is_chosen_time( $service, $staff_id, $start ) {
+		foreach ( self::chosen_slots( $service->id ) as $c ) {
+			if ( $c['start'] === (int) $start && ( ! $c['staff_id'] || ! $staff_id || (int) $staff_id === $c['staff_id'] ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -520,7 +761,12 @@ class OSB_Availability {
 			$warnings[] = sprintf( __( '%s doesn’t normally provide this service.', 'osam-bookings' ), $staff->name );
 		}
 
-		if ( OSB_DB::is_day_off( $staff_id, $a['date'] ) ) {
+		if ( self::uses_chosen_times( $service ) ) {
+			// Working hours don't apply; the chosen times do.
+			if ( ! self::is_chosen_time( $service, $staff_id, $start ) ) {
+				$warnings[] = __( 'This isn’t one of the times chosen for this service.', 'osam-bookings' );
+			}
+		} elseif ( OSB_DB::is_day_off( $staff_id, $a['date'] ) ) {
 			$warnings[] = OSB_DB::is_solo()
 				? __( 'You are marked as off on this date (day off or closure).', 'osam-bookings' )
 				/* translators: %s staff name */
